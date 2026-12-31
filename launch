@@ -1,0 +1,84 @@
+#!/bin/sh
+# Used by the menu entries, not meant to be typed.
+#   launch window|tab DIR [COMMAND...]
+set -eu
+
+# Start the user's shell with Ghostty's shell integration, which Ghostty only
+# sets up by itself when the shell is the first thing it runs.
+start_shell() {
+    sh=${SHELL:-/bin/sh}
+    integration=${GHOSTTY_RESOURCES_DIR:-}/shell-integration
+    case ${sh##*/} in
+    zsh)
+        if [ -r "$integration/zsh/.zshenv" ]; then
+            if [ -n "${ZDOTDIR+x}" ]; then export GHOSTTY_ZSH_ZDOTDIR="$ZDOTDIR"; fi
+            export ZDOTDIR="$integration/zsh"
+        fi ;;
+    bash)
+        if [ -r "$integration/bash/ghostty.bash" ]; then
+            if [ -n "${ENV:-}" ]; then export GHOSTTY_BASH_ENV="$ENV"; fi
+            if [ -z "${HISTFILE:-}" ]; then
+                export HISTFILE="$HOME/.bash_history" GHOSTTY_BASH_UNEXPORT_HISTFILE=1
+            fi
+            export ENV="$integration/bash/ghostty.bash" GHOSTTY_BASH_INJECT=1
+            exec "$sh" --posix -i
+        fi ;;
+    esac
+    exec "$sh" -i
+}
+
+mode=$1 dir=$2; shift 2
+self=$(readlink -f "$0")
+
+case $mode in
+run) # inside the terminal: go to the folder, run the agent, leave a shell there
+    cd "$dir"
+    # Tell Ghostty where we are, so tabs and splits opened from here follow.
+    printf '\033]7;kitty-shell-cwd://%s%s\007' "$(uname -n)" "$PWD"
+    # Agents often install here, but desktop sessions don't always have it in PATH.
+    case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH=$HOME/.local/bin:$PATH; export PATH ;; esac
+    # Interactive, so PATH and aliases from .zshrc/.bashrc apply to the agent.
+    [ $# -eq 0 ] || "${SHELL:-/bin/sh}" -i -c "$*" || true
+    start_shell ;;
+window)
+    [ $# -eq 0 ] || set -- -e "$self" run "$dir" "$@"
+    exec ghostty +new-window --working-directory="$dir" "$@" ;;
+tab) ;;
+*) echo "launch: unknown mode $mode" >&2; exit 2 ;;
+esac
+
+activate() { # action parameter platform-data
+    gdbus call --session --dest com.mitchellh.ghostty --object-path /com/mitchellh/ghostty \
+        --method org.gtk.Actions.Activate "$1" "$2" "$3" >/dev/null 2>&1
+}
+ghostty_pid() {
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.GetConnectionUnixProcessID com.mitchellh.ghostty 2>/dev/null |
+        sed -n 's/^(uint32 \([0-9]*\),)$/\1/p'
+}
+newest_child() { pgrep -n -P "$1" 2>/dev/null || true; }
+
+pid=$(ghostty_pid)
+# Ghostty isn't running: its first window will do.
+[ -n "$pid" ] || exec "$self" window "$dir" "$@"
+before=$(newest_child "$pid")
+# Ghostty 1.4 lets the current tab's folder override --working-directory, so
+# "run" changes folder itself.
+ghostty +new-tab --working-directory="$dir" -e "$self" run "$dir" "$@"
+
+# The tab goes to the last window used, but Ghostty doesn't bring that window
+# forward. Find the terminal that just started and ask Ghostty to show it.
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    sleep 0.1
+    new=$(newest_child "$pid")
+    [ -n "$new" ] && [ "$new" != "$before" ] || continue
+    id=$(tr '\0' '\n' <"/proc/$new/environ" 2>/dev/null | sed -n 's/^GHOSTTY_SURFACE_ID=//p')
+    [ -n "$id" ] || continue
+    # Dolphin hands over a token that allows raising a window on Wayland.
+    case ${XDG_ACTIVATION_TOKEN:-} in
+    ''|*[!A-Za-z0-9_.:/-]*) data='{}' ;;
+    *) data="{'activation-token': <'$XDG_ACTIVATION_TOKEN'>}" ;;
+    esac
+    activate present-surface "[<uint64 $id>]" "$data" || true
+    break
+done

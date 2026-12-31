@@ -2,16 +2,17 @@
 
 **Right-click a folder in Dolphin, get Ghostty or your coding agent, right there.**
 
-![Dolphin's context menu with Ghostty, Claude Code, Codex, OpenCode and Antigravity at the top level, and Hermes and GitHub Copilot under Actions](docs/menu.png)
+![Dolphin's context menu with Ghostty, Claude Code, Codex, OpenCode and Antigravity, and a New Ghostty Tab submenu listing every agent](docs/menu.png)
 
 - **In the main menu, not buried under "Actions".** Ghostty, Claude Code, Codex, OpenCode and Antigravity are one click away. Hermes and GitHub Copilot sit in the Actions submenu.
+- **Window or tab.** The main entries open a new window. **New Ghostty Tab** adds a tab to the Ghostty window you used last.
 - **The right folder, every time.** Works on a folder or on the empty space inside one.
 - **Quit the agent, keep the shell.** The window stays open in the same folder.
 - **Only what you have.** Agents that aren't installed are left out of the menu.
 
 ## Install
 
-Needs KDE Plasma 6 (Dolphin) and Ghostty with `+new-window` support. Developed on Ghostty 1.4 and Dolphin 26.12.
+Needs KDE Plasma 6 (Dolphin) and Ghostty 1.4. Older versions with `+new-window` work too, without the tab submenu.
 
 ```sh
 git clone https://github.com/etensor/boohere
@@ -20,6 +21,8 @@ cd boohere
 ```
 
 Then reopen Dolphin. No root needed; everything goes in your home folder. The installer also hides Ghostty's own "Open Ghostty Here" entry, so you don't see it twice.
+
+Don't want the tab submenu? `./install.sh --no-tabs`.
 
 ### Does Dolphin open Ghostty in the wrong folder?
 
@@ -43,12 +46,9 @@ resume | Claude, Continue | claude --continue | boohere-claude | top
 
 `top` is the main menu and `actions` is the submenu. The order in the file is the order in the menu.
 
-There is a command too:
+## Is it heavy?
 
-```sh
-boohere ~/code/my-app          # Ghostty in that folder
-boohere ~/code/my-app codex    # Codex in that folder
-```
+No. Nothing runs in the background: the menu is a few text files, and every window and tab shares the one Ghostty process. A tab adds about 30 MB, much the same as a window. The agent you start in it is what takes memory.
 
 ## Uninstall
 
