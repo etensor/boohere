@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Ghostty (here)
+Comment=Default terminal for KDE: opens Ghostty in the folder it was launched from
+TryExec=ghostty
+Exec=ghostty +new-window
+Icon=com.mitchellh.ghostty
+Categories=System;TerminalEmulator;
+Terminal=false
+NoDisplay=true
+StartupNotify=true
+StartupWMClass=com.mitchellh.ghostty
+X-TerminalArgExec=-e
+X-TerminalArgDir=--working-directory=
